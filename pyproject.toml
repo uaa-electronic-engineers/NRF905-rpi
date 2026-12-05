@@ -18,6 +18,9 @@ dependencies = [
     "RPi.GPIO>=0.7.1",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
