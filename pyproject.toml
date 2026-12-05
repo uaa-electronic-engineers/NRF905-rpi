@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nrf905"
+dynamic = ["version"]
+description = "Driver Python para el transceptor RF nRF905 (SPI + GPIO) en Raspberry Pi"
+requires-python = ">=3.8"
+keywords = ["nrf905", "rf", "raspberry-pi", "spi", "915mhz"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: System :: Hardware",
+]
+dependencies = [
+    "spidev>=3.5",
+    "RPi.GPIO>=0.7.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "nrf905.__version__" }
