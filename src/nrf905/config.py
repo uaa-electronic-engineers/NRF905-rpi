@@ -37,3 +37,55 @@ class Config:
     crc: int = 16                        # 0 (off), 8 o 16
     xtal_mhz: int = 16                   # 4, 8, 12, 16, 20
     clk_out_mhz: Optional[float] = None  # None (off), 4, 2, 1, 0.5
+
+
+
+
+
+    def to_bytes(self) -> bytes:
+            """Serializa a los 10 bytes de configuracion (byte 0 primero)."""
+            self.validate()
+            ch, hf = freq_to_channel(self.freq_mhz)
+            addr = bytes(self.rx_address).ljust(4, b"\x00")
+            b = bytearray(CONFIG_LEN)
+            b[0] = ch & 0xFF
+            b[1] = ((self.auto_retran << 5) | (self.rx_reduced_power << 4)
+                    | (self.pa_power << 2) | (hf << 1) | (ch >> 8))
+            b[2] = (ADDR_WIDTH[self.tx_addr_width] << 4) | ADDR_WIDTH[self.rx_addr_width]
+            b[3] = self.rx_payload_len & 0x3F
+            b[4] = self.tx_payload_len & 0x3F
+            b[5:9] = addr
+            crc_en = self.crc != 0
+            crc16 = self.crc == 16
+            up_en = self.clk_out_mhz is not None
+            up_f = CLK_OUT[self.clk_out_mhz] if up_en else 0b11
+            b[9] = ((crc16 << 7) | (crc_en << 6) | (XOF[self.xtal_mhz] << 3)
+                    | (up_en << 2) | up_f)
+            return bytes(b)
+    
+        @classmethod
+        def from_bytes(cls, raw: bytes) -> "Config":
+            """Reconstruye una Config a partir de los 10 bytes leidos del chip."""
+            if len(raw) != CONFIG_LEN:
+                raise ValueError(f"se esperan {CONFIG_LEN} bytes")
+            ch = ((raw[1] & 1) << 8) | raw[0]
+            hf = (raw[1] >> 1) & 1
+            txw = ADDR_WIDTH_INV.get((raw[2] >> 4) & 7, 4)
+            rxw = ADDR_WIDTH_INV.get(raw[2] & 7, 4)
+            crc = (16 if raw[9] & 0x80 else 8) if raw[9] & 0x40 else 0
+            up_en = bool(raw[9] & 0x04)
+            return cls(
+                freq_mhz=channel_to_freq(ch, hf),
+                pa_power=(raw[1] >> 2) & 3,
+                rx_reduced_power=bool(raw[1] & 0x10),
+                auto_retran=bool(raw[1] & 0x20),
+                rx_addr_width=rxw,
+                tx_addr_width=txw,
+                rx_payload_len=raw[3] & 0x3F,
+                tx_payload_len=raw[4] & 0x3F,
+                rx_address=bytes(raw[5:5 + rxw]),
+                crc=crc,
+                xtal_mhz=XOF_INV.get((raw[9] >> 3) & 7, 0),
+                clk_out_mhz=CLK_OUT_INV[raw[9] & 3] if up_en else None,
+            )
+    
