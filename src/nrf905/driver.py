@@ -35,7 +35,8 @@ class NRF905:
     def __init__(self, config: Optional[Config] = None, spi_bus: int = 0,
                  spi_dev: int = 0, spi_hz: int = 1_000_000,
                  pwr_pin: int = 17, ce_pin: int = 27, txen_pin: int = 22,
-                 dr_pin: int = 24, am_pin: Optional[int] = 23):
+                 dr_pin: int = 24, am_pin: Optional[int] = 23,
+                 cd_pin: Optional[int] = 25, write_cfg: bool = True):
         import spidev
         import RPi.GPIO as GPIO
         self._G = GPIO
@@ -59,6 +60,8 @@ class NRF905:
         self.spi.bits_per_word = 8
 
         self.standby()
+        if write_cfg:
+            self.write_config(self.config)
 
     # ----------------------------------------------------------- bajo nivel
     def _xfer(self, data) -> bytes:
@@ -96,6 +99,46 @@ class NRF905:
 
     def stop_rx(self) -> None:
         self.standby()
+
+# ------------------------------------------------------- configuracion
+    def write_config(self, cfg: Optional[Config] = None, verify: bool = True) -> None:
+        cfg = cfg or self.config
+        raw = cfg.to_bytes()
+        self.standby()
+        self._xfer([W_CONFIG | 0] + list(raw))
+        if verify:
+            rb = self.read_config_raw()
+            if rb != raw:
+                raise RuntimeError(
+                    f"Verificacion de config fallo: escrito={raw.hex()} leido={rb.hex()} "
+                    "(revisar cableado, 3V3, CSN/CE0, SPI habilitado)")
+        self.config = cfg
+    
+    def read_config_raw(self, start: int = 0, length: int = CONFIG_LEN) -> bytes:
+        return self._xfer([R_CONFIG | start] + [0] * length)[1:]
+    
+    def read_config(self) -> Config:
+        return Config.from_bytes(self.read_config_raw())
+    
+    def write_config_bytes(self, start: int, data: bytes) -> None:
+        """Escritura parcial de los registros de configuracion (RAW)."""
+        if not 0 <= start < CONFIG_LEN or start + len(data) > CONFIG_LEN:
+            raise ValueError("rango de registros invalido")
+        self.standby()
+        self._xfer([W_CONFIG | start] + list(data))
+    
+    def _channel_config(self) -> None:
+        ch, hf = freq_to_channel(self.config.freq_mhz)
+        b0 = CHANNEL_CONFIG | (self.config.pa_power << 2) | (hf << 1) | (ch >> 8)
+        self._xfer([b0, ch & 0xFF])
+    
+    def set_frequency(self, freq_mhz: float) -> None:
+        self.config.freq_mhz = freq_mhz
+        self._channel_config()
+    
+    def set_power(self, pa_power: int) -> None:
+        self.config.pa_power = pa_power
+        self._channel_config()
 
 
     # ---------------------------------------------------------------- cierre
