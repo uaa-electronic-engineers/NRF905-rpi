@@ -100,7 +100,7 @@ class NRF905:
     def stop_rx(self) -> None:
         self.standby()
 
-# ------------------------------------------------------- configuracion
+    # ------------------------------------------------------- configuracion
     def write_config(self, cfg: Optional[Config] = None, verify: bool = True) -> None:
         cfg = cfg or self.config
         raw = cfg.to_bytes()
@@ -139,6 +139,43 @@ class NRF905:
     def set_power(self, pa_power: int) -> None:
         self.config.pa_power = pa_power
         self._channel_config()
+
+# ------------------------------------------------- direccion y payload
+    def write_tx_address(self, addr: bytes) -> None:
+        if len(addr) != self.config.tx_addr_width:
+            raise ValueError("len(addr) != tx_addr_width")
+        self.standby()
+        self._xfer([W_TX_ADDRESS] + list(addr))
+
+    def read_tx_address(self) -> bytes:
+        w = self.config.tx_addr_width
+        return self._xfer([R_TX_ADDRESS] + [0] * w)[1:]
+
+    def write_tx_payload(self, data: bytes) -> None:
+        n = self.config.tx_payload_len
+        if len(data) > n:
+            raise ValueError(f"payload ({len(data)} B) > tx_payload_len ({n} B)")
+        self.standby()
+        self._xfer([W_TX_PAYLOAD] + list(bytes(data).ljust(n, b"\x00")))
+
+    def read_tx_payload(self) -> bytes:
+        n = self.config.tx_payload_len
+        return self._xfer([R_TX_PAYLOAD] + [0] * n)[1:]
+
+    def read_rx_payload(self) -> bytes:
+        """Lee el payload RX (limpia DR y AM). Llamar con CE=0 (standby)."""
+        n = self.config.rx_payload_len
+        return self._xfer([R_RX_PAYLOAD] + [0] * n)[1:]
+
+    # ----------------------------------------------------------- pines estado
+    def data_ready(self) -> bool:
+        return bool(self._G.input(self.dr))
+
+    def address_match(self) -> Optional[bool]:
+        return None if self.am is None else bool(self._G.input(self.am))
+
+    def carrier_detect(self) -> Optional[bool]:
+        return None if self.cd is None else bool(self._G.input(self.cd))
 
 
     # ---------------------------------------------------------------- cierre
