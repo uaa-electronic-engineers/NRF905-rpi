@@ -12,6 +12,12 @@ with NRF905(Config(rx_payload_len=16, tx_payload_len=16)) as radio:
     print(radio.receive(timeout=2))                    # recibir
 ```
 
+
+
+https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e
+
+
+
 ## Características
 
 - Configuración de alto nivel con `Config`: se convierte automáticamente a los 10 bytes de registros del chip y se **verifica leyendo de vuelta**.
