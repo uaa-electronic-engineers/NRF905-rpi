@@ -12,11 +12,11 @@ with NRF905(Config(rx_payload_len=16, tx_payload_len=16)) as radio:
     print(radio.receive(timeout=2))                    # recibir
 ```
 
-
+Validación del driver en Python ejecutándose sobre una PCB del transceptor **RF905** diseñada y soldada por nosotros para la materia de **Sistemas de Comunicación**:
 
 https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e
 
-
+Demonstracion de transmision con la libreria de python.
 
 ## Características
 
