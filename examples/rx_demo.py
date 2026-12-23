@@ -1,10 +1,10 @@
-2#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Nodo receptor de ejemplo: imprime los paquetes que llegan a DIR_PROPIA.
 
-Los parámetros de radio (frecuencia, payload) deben coincidir con tx_ejemplo.py.
+Los parámetros de radio (frecuencia, payload) deben coincidir con tx_demo.py.
 DIR_PROPIA debe ser igual a DIR_DESTINO del transmisor.
 
-Uso:  python3 rx_ejemplo.py        (Ctrl+C para salir)
+Uso:  python3 rx_demo.py        (Ctrl+C para salir)
 """
 from nrf905 import NRF905, Config, PA_P10DBM
 
@@ -12,7 +12,7 @@ from nrf905 import NRF905, Config, PA_P10DBM
 FREQ_MHZ = 915.0
 POTENCIA = PA_P10DBM
 PAYLOAD_LEN = 16                         # bytes (1..32), igual en ambos nodos
-DIR_PROPIA = b"\xE7\xE7\xE7\xE7"         # = DIR_DESTINO de tx_ejemplo.py
+DIR_PROPIA = b"\xE7\xE7\xE7\xE7"         # = DIR_DESTINO de tx_demo.py
 TIMEOUT_S = 5.0                          # aviso si no llega nada en este tiempo
 
 cfg = Config(
