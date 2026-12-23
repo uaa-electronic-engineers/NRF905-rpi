@@ -1,202 +1,170 @@
-# nrf905
+# NRF905-rpi: Python Driver and PCB for the nRF905 Transceiver
 
-Driver en Python para el transceptor RF **nRF905** (433/868/915 MHz) sobre **Raspberry Pi 4 Model B**, usando SPI y GPIO.
+- One-line summary: Python driver + 2-layer KiCad board for the nRF905 RF transceiver on Raspberry Pi
+- Key facts: nRF905 | 915 MHz examples | SPI + GPIO | Python >= 3.8 | KiCad 10
+- Current status in one line: TX demonstrated on hardware; TX-RX link validation pending
+- Spanish version: README.es.md
 
-Permite configurar el módulo (frecuencia, potencia, CRC, direcciones, longitud de payload), leer y escribir sus registros, y transmitir y recibir datos con llamadas simples. Por defecto opera a **915 MHz** con cristal de **16 MHz**.
+## Demo
 
-```python
-from nrf905 import NRF905, Config
+- Assembled hardware photo: docs/images/ [TODO: add own photo]
+- Fallback image: hardware/exports/pcb-render.png [TODO: export]
+- Demo video: https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e — transmission demonstration with the Python library [TODO: confirm whether reception is shown]
+- Hardware shown: [TODO: custom PCB or commercial module?]
 
-with NRF905(Config(rx_payload_len=16, tx_payload_len=16)) as radio:
-    radio.send(b"hola", address=b"\xE7\xE7\xE7\xE7")   # transmitir
-    print(radio.receive(timeout=2))                    # recibir
-```
+## Features and Status
 
-Validación del driver en Python ejecutándose sobre una PCB del transceptor **RF905** diseñada y soldada por nosotros para la materia de **Sistemas de Comunicación**:
-
-https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e
-
-Demonstracion de transmision con la libreria de python.
-
-## Características
-
-- Configuración de alto nivel con `Config`: se convierte automáticamente a los 10 bytes de registros del chip y se **verifica leyendo de vuelta**.
-- Acceso completo por SPI: configuración, dirección de transmisión y payload de TX/RX.
-- Transmisión y recepción bloqueantes (`send`, `receive`, `listen`), con timeout.
-- Cambio de frecuencia y potencia en ejecución.
-- Paquete instalable con `pip` (estructura `src/`, `pyproject.toml`).
-- La lógica de configuración no depende del hardware: se puede probar en cualquier PC.
-
-## Hardware
-
-| nRF905 | Raspberry Pi 4B (BCM) | Función |
+| Feature | Status | Evidence |
 |---|---|---|
-| VCC | 3V3 (pin 1) | Alimentación, **3.3 V** |
-| GND | GND | Tierra |
-| CSN | GPIO8 / CE0 | Selección de chip SPI |
-| SCK | GPIO11 | Reloj SPI |
-| MOSI | GPIO10 | Datos hacia el módulo |
-| MISO | GPIO9 | Datos desde el módulo |
-| PWR | GPIO17 | `PWR_UP` |
-| CE | GPIO27 | `TRX_CE` |
-| TXEN | GPIO22 | `TX_EN` |
-| DR | GPIO24 | Data Ready |
-| AM | GPIO23 (opcional) | Address Match |
-| CD | GPIO25 (opcional) | Carrier Detect |
+| SPI configuration with verification | Implemented (emulated tests) | `Config.to_bytes`/`from_bytes`, `write_config` read-back, `tests/test_config.py`, `docs/reporte_nrf905.pdf` |
+| TX | Verified on hardware | Demo video above; `[x] Transmisión (TX) en hardware real` in `README.es.md` |
+| RX | Implemented (emulated) | `receive`/`listen` in `src/nrf905/driver.py`; `docs/reporte_nrf905.pdf` Table 9 |
+| TX-RX link | Planned | `TX demonstrated on hardware; TX-RX link validation pending` |
+| Custom PCB | [TODO: PCB status: designed, fabricated, assembled or tested] | `hardware/kicad/transceiver/Transceptor.kicad_pcb`, `docs/verification-plan.pdf` |
 
-Los pines de control se pueden cambiar en el constructor de `NRF905`.
+## Block Diagram
 
-Notas:
-- El módulo funciona a 3.3 V. **No conectar a 5 V.**
-- Para 915 MHz se necesita un módulo de la variante 868/915 MHz.
-- El cristal declarado en `Config.xtal_mhz` debe coincidir con el del módulo (16 MHz por defecto).
+- Raspberry Pi <-> SPI/GPIO <-> nRF905 <-> matching network <-> SMA antenna
+- [TODO: verify blocks against Transceptor.kicad_sch]
 
-## Requisitos
+## Hardware and Pinout
 
-- Raspberry Pi 4 Model B con Raspberry Pi OS y Python 3.8 o superior.
-- SPI habilitado:
-  ```bash
-  sudo raspi-config nonint do_spi 0
-  ls /dev/spidev0.*        # debe listar spidev0.0 y spidev0.1
-  ```
-- Usuario en los grupos `spi` y `gpio` (por defecto en Raspberry Pi OS).
+### Pin Mapping
 
-## Instalación
+Default BCM wiring (`src/nrf905/driver.py`, configurable in `NRF905(...)`):
 
-```bash
-sudo apt update
-sudo apt install -y git python3-venv python3-dev build-essential
+| nRF905 signal | BCM GPIO | Physical pin | Direction | Voltage |
+|---|---|---|---|---|
+| VCC (VDD) | - | 1 (3V3) | Power in | 3.3 V |
+| GND (VSS) | - | 6 (GND) | Ground | 0 V |
+| CSN | GPIO8 / CE0 | 24 | RPi -> nRF905 | 3.3 V |
+| SCK | GPIO11 / SCLK | 23 | RPi -> nRF905 | 3.3 V |
+| MOSI | GPIO10 | 19 | RPi -> nRF905 | 3.3 V |
+| MISO | GPIO9 | 21 | nRF905 -> RPi | 3.3 V |
+| PWR (PWR_UP) | GPIO17 | 11 | RPi -> nRF905 | 3.3 V |
+| CE (TRX_CE) | GPIO27 | 13 | RPi -> nRF905 | 3.3 V |
+| TXEN (TX_EN) | GPIO22 | 15 | RPi -> nRF905 | 3.3 V |
+| DR | GPIO24 | 18 | nRF905 -> RPi | 3.3 V |
+| AM | GPIO23 (optional) | 16 | nRF905 -> RPi | 3.3 V |
+| CD | GPIO25 (optional) | 22 | nRF905 -> RPi | 3.3 V |
+| UPCLK (J2 pin 5) | None assigned in driver | - | nRF905 -> RPi | 3.3 V |
 
-git clone <URL-del-repositorio> NRF905-rpi
-cd NRF905-rpi
+- UPCLK is exposed on J2 pin 5 of the schematic (`/UPCLK`) but has no GPIO assigned in the driver.
+- [TODO: copy pins from current README and check against schematic]
+- [TODO: confirm SMA part, CON-SMA-EDGE-S or Molex 732511153]
+- Logic is 3.3 V: do not connect to 5 V. For 915 MHz use the 868/915 MHz module variant; `xtal_mhz` must match the module crystal (16 MHz by default).
 
-python3 -m venv .venv
-source .venv/bin/activate
+### PCB Overview
 
-python3 -m pip install -e .
-```
+- 2 layers, 1.6 mm thick; 35.375 x 23.425 mm from the Edge.Cuts rectangle centerline (`hardware/kicad/transceiver/Transceptor.kicad_pcb`, 0.1 mm outline stroke).
+- KiCad project: `hardware/kicad/transceiver/` (`Transceptor.kicad_pro`, `Transceptor.kicad_sch`, `Transceptor.kicad_pcb`).
+- Exports: hardware/exports/schematic.pdf, hardware/exports/pcb.pdf [TODO: export]
+- [TODO: RF band targeted by the matching network]
+- [TODO: confirm which PCB revision was fabricated]
+- SnapEDA/SnapMagic KiCad libraries are not redistributed: custom symbols, footprints and 3D models for `NRF905` (QFN50P500X500X90-33N), `ABM8AIG-16.000MHZ-12-2Z-T3` and `CON-SMA-EDGE-S` must be imported separately under their own terms; third-party PDFs are kept outside version control.
 
-Las dependencias (`spidev`, `RPi.GPIO`) se instalan automáticamente. Comprobación:
+## Quick Start
 
-```bash
-python3 -c "import spidev, RPi.GPIO, nrf905; print(nrf905.__version__)"
-```
+### Requirements
 
-## Uso
+- Raspberry Pi 4B (documented model); [TODO: tested model and version] [TODO: confirm tested Raspberry Pi OS version]
+- `spidev >= 3.5`, `RPi.GPIO >= 0.7.1`, Python >= 3.8
+- Two radio nodes: [TODO: describe TX and RX setup]
 
-### Configuración
+### Installation
 
-Todo se define en `Config` al crear el objeto; la dirección de destino se pasa a `send()`.
+- Enable SPI (`sudo raspi-config nonint do_spi 0`; `ls /dev/spidev0.*`), clone, install with `python3 -m pip install -e .` [TODO: test exact commands]
+- Check: `python3 -c "import spidev, RPi.GPIO, nrf905; print(nrf905.__version__)"`
+
+### Run the Demo
+
+- Start `examples/rx_demo.py`, then `examples/tx_demo.py`
+- Shared settings: 915 MHz, 16-byte payload, CRC-16, 16 MHz crystal; TX destination address must equal RX `rx_address`
+- Expected output [TODO: paste real terminal output]: `TX #n: OK` / `RX #n: 'hola N'`
+
+### API Overview
 
 ```python
-from nrf905 import NRF905, Config, PA_P6DBM
+from nrf905 import NRF905, Config, PA_P10DBM
 
-cfg = Config(
-    freq_mhz=920.0,                    # frecuencia
-    pa_power=PA_P6DBM,                 # potencia: +6 dBm
-    rx_address=b"\xA1\xB2\xC3\xD4",    # dirección propia (la que escucha este nodo)
-    rx_payload_len=16,
-    tx_payload_len=16,
-)
-
+cfg = Config(freq_mhz=915.0, pa_power=PA_P10DBM,
+             rx_address=b"\xE7\xE7\xE7\xE7",
+             rx_payload_len=16, tx_payload_len=16, crc=16, xtal_mhz=16)
 with NRF905(cfg) as radio:
-    radio.send(b"hola", address=b"\x11\x22\x33\x44")   # dirección del nodo destino
+    radio.send(b"hola", address=b"\xE7\xE7\xE7\xE7")
     print(radio.receive(timeout=2))
 ```
 
-Cambios en ejecución:
+- `Config` defaults: `freq_mhz=915.0`, `pa_power=PA_P10DBM`, `rx_reduced_power=False`, `auto_retran=False`, `rx_addr_width=4`, `tx_addr_width=4`, `rx_payload_len=32`, `tx_payload_len=32`, `rx_address=b"\xE7\xE7\xE7\xE7"`, `crc=16`, `xtal_mhz=16`, `clk_out_mhz=None`; methods `validate()`, `to_bytes()`, `from_bytes()`, plus `freq_to_channel()` and `channel_to_freq()`.
+- `NRF905` methods: configuration (`write_config`, `read_config`, `read_config_raw`, `write_config_bytes`, `set_frequency`, `set_power`), address/payload (`write_tx_address`, `read_tx_address`, `write_tx_payload`, `read_tx_payload`, `read_rx_payload`), modes (`power_down`, `standby`, `start_rx`, `stop_rx`), transfer (`send`, `retransmit`, `receive`, `listen`), status (`data_ready`, `address_match`, `carrier_detect`), lifecycle (`close`, `with`).
+- Frequency: `f = (422.4 + CH_NO/10) * (1 + HFREQ_PLL)` MHz; default 10 config bytes `5F 0F 44 20 20 E7 E7 E7 E7 DB`.
 
-```python
-radio.set_frequency(915.0)
-radio.set_power(PA_M2DBM)
-
-radio.config.rx_address = b"\x01\x02\x03\x04"
-radio.write_config()                 # reescribe y verifica los registros
-print(radio.read_config())           # configuración real del chip
-```
-
-### Parámetros de `Config`
-
-| Campo | Defecto | Descripción |
-|---|---|---|
-| `freq_mhz` | `915.0` | Frecuencia de portadora (422.4–473.5 MHz y 844.8–947.0 MHz) |
-| `pa_power` | `PA_P10DBM` | `PA_M10DBM`, `PA_M2DBM`, `PA_P6DBM`, `PA_P10DBM` |
-| `rx_reduced_power` | `False` | Recepción de consumo reducido |
-| `auto_retran` | `False` | Retransmisión automática |
-| `rx_addr_width`, `tx_addr_width` | `4` | Ancho de dirección: 1 o 4 bytes |
-| `rx_payload_len`, `tx_payload_len` | `32` | Longitud del payload: 1–32 bytes (fija) |
-| `rx_address` | `E7E7E7E7` | Dirección propia |
-| `crc` | `16` | CRC: 0, 8 o 16 bits |
-| `xtal_mhz` | `16` | Cristal del módulo: 4, 8, 12, 16 o 20 MHz |
-| `clk_out_mhz` | `None` | Reloj de salida: `None`, 4, 2, 1 o 0.5 MHz |
-
-### Métodos de `NRF905`
-
-| Grupo | Métodos |
-|---|---|
-| Configuración | `write_config`, `read_config`, `read_config_raw`, `write_config_bytes`, `set_frequency`, `set_power` |
-| Dirección y payload | `write_tx_address`, `read_tx_address`, `write_tx_payload`, `read_tx_payload`, `read_rx_payload` |
-| Modos | `power_down`, `standby`, `start_rx`, `stop_rx` |
-| Transferencia | `send`, `retransmit`, `receive`, `listen` |
-| Estado | `data_ready`, `address_match`, `carrier_detect` |
-| Ciclo de vida | `close`, uso con `with` |
-
-## Ejemplos
-
-Enlace entre dos nodos (una Raspberry Pi con módulo cada uno):
-
-```bash
-# Nodo receptor
-python3 Examples/rx_demo.py
-
-# Nodo transmisor
-python3 Examples/tx_demo.py
-```
-
-Para que el enlace funcione:
-- Misma frecuencia, mismo `payload_len`, mismo CRC y mismo cristal en ambos nodos.
-- La dirección de destino del transmisor debe ser igual al `rx_address` del receptor (mismos bytes, mismo orden).
-
-Salida esperada: el transmisor imprime `TX #n: OK` y el receptor `RX #n: 'hola N'`.
-
-## Estructura del proyecto
+## Repository Structure
 
 ```
 NRF905-rpi/
+├── .gitignore
+├── README.md
+├── README.es.md
 ├── pyproject.toml
-├── Examples/
-│   ├── tx_demo.py
-│   └── rx_demo.py
-└── src/nrf905/
-    ├── __init__.py      # API pública
-    ├── constants.py     # comandos SPI, potencias, límites y tablas de bits
-    ├── config.py        # Config y cálculo de frecuencia
-    └── driver.py        # clase NRF905 (GPIO + SPI)
+├── docs/
+│   ├── reporte_nrf905.pdf
+│   └── verification-plan.pdf
+├── examples/
+│   ├── rx_demo.py
+│   └── tx_demo.py
+├── hardware/kicad/transceiver/
+│   ├── Transceptor.kicad_pro
+│   ├── Transceptor.kicad_sch
+│   └── Transceptor.kicad_pcb
+├── src/nrf905/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── constants.py
+│   └── driver.py
+└── tests/
+    └── test_config.py
 ```
 
-## Cómo funciona
+- [TODO: add hardware/exports/, hardware/fabrication/ and docs/results/ once approved]
 
-- **Frecuencia:** `f = (422.4 + CH_NO/10) · (1 + HFREQ_PLL)` MHz. Para 915 MHz, `HFREQ_PLL=1` y `CH_NO=351`.
-- **Configuración:** el chip guarda 10 bytes de registros. Con los valores por defecto (915 MHz, 16 MHz, +10 dBm, CRC16) son `5F 0F 44 20 20 E7 E7 E7 E7 DB`.
-- **Modos:** el estado de los pines `PWR`, `CE` y `TXEN` fija el modo (apagado, standby, RX o TX). Todo acceso SPI se hace en standby.
-- **Transmitir:** `send()` carga dirección y payload, activa `TXEN` y `CE`, y espera a que `DR` indique el fin de la transmisión.
-- **Recibir:** `receive()` activa `CE` con `TXEN=0` y espera `DR` (dirección y CRC válidos); luego pasa a standby y lee el payload por SPI.
+| PCB revision | Driver version | Status |
+|---|---|---|
+| [TODO: confirm PCB revision] (`rev?` in `.gbrjob`) | 0.1.0 | [TODO: confirm PCB status] |
 
-## Limitaciones
+## Results
 
-- `send()` devuelve `True` cuando el chip termina de transmitir; el nRF905 **no confirma la entrega**.
-- El payload tiene longitud fija (no hay campo de longitud) y se rellena con ceros.
-- Entre dos llamadas a `receive()` el módulo queda en standby y puede perder paquetes.
-- La espera de `DR` es por sondeo (no usa interrupciones).
+- No range, PER or BER measurements exist in the repository yet.
+- Table: Test | Conditions | Instrument | Result | Evidence
+- [TODO: add measured data only; docs/results/ does not exist yet]
+- Link: `docs/reporte_nrf905.pdf` (validation table: emulation verified, real TX-RX link pending)
 
-## Estado
+## Design Decisions
 
-- [x] Escritura y lectura de configuración por SPI
-- [x] Transmisión (TX) en hardware real
-- [ ] Enlace TX–RX validado entre dos nodos (alcance y tasa de error)
+- Driver: separation of `constants.py`, `config.py` and `driver.py`; `spidev`/`RPi.GPIO` are imported only when `NRF905` is instantiated so configuration logic is testable without hardware.
+- Configuration read-back after SPI write (`write_config(..., verify=True)` raises `RuntimeError` on mismatch).
+- PCB: antenna path, decoupling, crystal [TODO: confirm rationale].
+- Pre-fabrication checklist: `docs/verification-plan.pdf` [TODO: confirm checklist items were closed].
+- nRF905 datasheet sections: [TODO: add link and section numbers].
 
-## Equipo
+## Known Limitations
 
-- Roberto <!-- TODO: agregar apellidos -->
-- Sara Fernandez Muñoz
-- Angel Daniel Hernandez Granados
+- `send()` returns `True` when the chip finishes transmitting; the nRF905 does not acknowledge delivery.
+- Fixed payload length (padded with zeros; no length field).
+- Between two `receive()` calls the module stays in standby and can miss packets.
+- `DR` wait uses polling (0.2 ms sleep), not GPIO interrupts.
+- [TODO: supported Raspberry Pi models with RPi.GPIO]
+- [TODO: untested functions or conditions]
+
+## Team and Contributions
+
+| Member | Contribution | Related files or commits |
+|---|---|---|
+| Roberto López Rodríguez | [TODO: confirm contribution] | [TODO: add files or commits] |
+| Sara Fernández Muñoz | [TODO: confirm contribution] | [TODO: add files or commits] |
+| Ángel Daniel Hernández Granados | [TODO: confirm contribution] | [TODO: add files or commits] |
+
+## License
+
+- Project license: [TODO: choose with co-authors]
+- Third-party KiCad libraries: SnapEDA/SnapMagic terms apply; libraries and third-party PDFs are not redistributed in this repository [TODO: confirm terms for any bundled third-party files]
