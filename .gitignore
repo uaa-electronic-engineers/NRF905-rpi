@@ -1,0 +1,7 @@
+*-backups/
+~*.lck
+*.kicad_prl
+temp-freerouting.dsn
+.vscode/
+__pycache__/
+/Transceptor/
