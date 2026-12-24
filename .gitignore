@@ -1,7 +1,33 @@
+# KiCad: local, temporary and backup files
 *-backups/
 ~*.lck
 *.kicad_prl
+*.kicad_pro-bak
+*.kicad_sch-bak
+*.kicad_pcb-bak
+_autosave-*
+fp-info-cache
 temp-freerouting.dsn
-.vscode/
+*.ses
+
+# KiCad: third-party libraries that are not redistributed
+/hardware/kicad/Libraries/
+
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local hardware working folder
 /Transceptor/
