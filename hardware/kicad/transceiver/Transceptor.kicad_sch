@@ -3995,7 +3995,7 @@
 		(uuid "2a6a5c26-5fe3-4759-8fa0-f71e1abadd51")
 	)
 	(label "VDD"
-		(at 25.4 51.054 0)
+		(at 25.4 52.705 0)
 		(effects
 			(font
 				(size 1.27 1.27)
