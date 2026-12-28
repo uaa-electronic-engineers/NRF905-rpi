@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Nodo transmisor de ejemplo: envía "hola N" cada segundo.
 
-Los parámetros de radio (frecuencia, payload) deben coincidir con rx_ejemplo.py.
+Los parámetros de radio (frecuencia, payload) deben coincidir con rx_demo.py.
 DIR_DESTINO debe ser igual a DIR_PROPIA del receptor.
 
-Uso:  python3 tx_ejemplo.py        (Ctrl+C para salir)
+Uso:  python3 tx_demo.py        (Ctrl+C para salir)
 """
 import time
 
@@ -15,7 +15,7 @@ FREQ_MHZ = 915.0
 POTENCIA = PA_P10DBM                     # PA_M10DBM, PA_M2DBM, PA_P6DBM, PA_P10DBM
 PAYLOAD_LEN = 16                         # bytes (1..32), igual en ambos nodos
 DIR_PROPIA = b"\xA1\xA2\xA3\xA4"         # rx_address de este nodo (no se usa para TX)
-DIR_DESTINO = b"\xE7\xE7\xE7\xE7"        # = DIR_PROPIA de rx_ejemplo.py
+DIR_DESTINO = b"\xE7\xE7\xE7\xE7"        # = DIR_PROPIA de rx_demo.py
 INTERVALO_S = 1.0
 
 cfg = Config(
