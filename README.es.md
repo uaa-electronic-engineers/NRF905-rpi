@@ -1,136 +1,109 @@
-# nrf905
+# nrf905-rf-driver
 
-Driver en Python para el transceptor RF **nRF905** (433/868/915 MHz) sobre **Raspberry Pi 4 Model B**, usando SPI y GPIO.
+> Una librería en Python que controla el transceptor sub-GHz Nordic nRF905 desde Linux embebido, y la placa de 915 MHz que diseñamos para usarlo con una Raspberry Pi 4.
 
-Permite configurar el módulo (frecuencia, potencia, CRC, direcciones, longitud de payload), leer y escribir sus registros, y transmitir y recibir datos con llamadas simples. Por defecto opera a **915 MHz** con cristal de **16 MHz**.
+![Render 3D de la placa nRF905](docs/images/board-render.png)
+
+*Render 3D de la placa, hecho en KiCad.*
+
+- **Librería:** driver SPI y GPIO a nivel de registros, que verifica cada configuración leyéndola de vuelta
+- **Placa:** diseño de 2 capas en KiCad basado en el layout de referencia de Nordic para 915 MHz, fabricado y soldado a mano
+- **RF:** red de acoplo de diferencial a 50 Ω, analizada con un modelo reproducible en Python
+
+**Tecnologías:** Linux embebido · Python · SPI (`spidev`) · GPIO (`RPi.GPIO`) · KiCad 10 · RF a 915 MHz
+
+[English version](README.md) · [Reporte técnico](docs/reporte_nrf905.pdf)
+
+## Demo
+
+https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e
+
+*`tx_demo.py` en una Raspberry Pi 4 Model B conectada a nuestra placa. Cada `OK` indica que el nRF905 activó `DR`, la señal de que terminó de transmitir un paquete.*
+
+## Por dónde empezar
+
+| Si te interesa | Empieza aquí |
+|---|---|
+| Linux embebido | [`driver.py`](src/nrf905/driver.py), [notas del protocolo](docs/protocol-notes.md) (en inglés) |
+| RF | [Acoplo de impedancias](docs/impedance-matching.md) (en inglés), [script de cálculo](docs/calculations/matching_network.py) |
+| Layout de PCB o de circuitos integrados | [Diseño de la placa](#diseño-de-la-placa), [proyecto de KiCad](hardware/README.md) (en inglés) |
+
+## Sistema
+
+```mermaid
+flowchart LR
+    subgraph PI["Raspberry Pi 4 Model B"]
+        DRV["Librería nrf905"]
+        SPI["spidev"]
+        GPIO["RPi.GPIO"]
+        PWR["Alimentación de 3.3 V"]
+        DRV --- SPI
+        DRV --- GPIO
+    end
+    subgraph PCB["Placa nRF905"]
+        J2["Conector J2"]
+        U1["nRF905"]
+        MN["Red de acoplo de 915 MHz"]
+        J3["Conector SMA"]
+        J2 <--> U1
+        U1 <-->|"ANT1 / ANT2"| MN
+        MN <--> J3
+    end
+    ANT["Antena de 915 MHz"]
+    SPI <-->|"SPI: CSN, SCK, MOSI, MISO"| J2
+    GPIO <-->|"Control: PWR_UP, TRX_CE, TX_EN<br/>Estado: DR, AM, CD"| J2
+    PWR -->|"3.3 V, GND"| J2
+    J3 <--> ANT
+```
+
+| Especificación | Valor de diseño |
+|---|---|
+| Frecuencia | 915 MHz (canal 351) |
+| Modulación | GFSK, 50 kbps |
+| Potencia de salida configurada | +10 dBm; también −10, −2 y +6 dBm |
+| Payload | 1–32 bytes, longitud fija, CRC de 16 bits |
+| SPI | Modo 0, 1 MHz |
+| Placa | 35.4 × 23.4 mm, 2 capas, FR-4 de 1.6 mm |
+
+Son valores de diseño, no mediciones.
+
+## La librería
 
 ```python
 from nrf905 import NRF905, Config
 
-with NRF905(Config(rx_payload_len=16, tx_payload_len=16)) as radio:
-    radio.send(b"hola", address=b"\xE7\xE7\xE7\xE7")   # transmitir
-    print(radio.receive(timeout=2))                    # recibir
+config = Config(freq_mhz=915.0, rx_payload_len=16, tx_payload_len=16)
+
+with NRF905(config) as radio:
+    radio.send(b"hola", address=b"\xE7\xE7\xE7\xE7")
+    packet = radio.receive(timeout=2)    # None si no llega nada
 ```
 
-Validación del driver en Python ejecutándose sobre una PCB del transceptor **RF905** diseñada y soldada por nosotros para la materia de **Sistemas de Comunicación**:
+- **Configuración legible, registros verificados.** `Config` valida cada campo y lo convierte en los 10 bytes de configuración del chip. El driver los lee de vuelta y lanza un error si no coinciden, lo que revela fallas de cableado, alimentación o SPI desde el arranque.
+- **Se puede probar sin hardware.** `spidev` y `RPi.GPIO` se cargan solo al abrir un radio, así que la lógica de configuración funciona en cualquier computadora.
+- **Cierre seguro.** Al salir del bloque `with`, el radio se apaga y se liberan SPI y GPIO.
 
-https://github.com/user-attachments/assets/9a67ae35-c6f4-4505-bca8-d026af5c612e
+Las [notas del protocolo](docs/protocol-notes.md) (en inglés) explican el mapa de registros, la ecuación de frecuencia, los comandos SPI y cada método.
 
-Demonstracion de transmision con la libreria de python.
+<details>
+<summary><strong>Referencia rápida de la API</strong></summary>
 
-## Características
+**Campos de `Config`**
 
-- Configuración de alto nivel con `Config`: se convierte automáticamente a los 10 bytes de registros del chip y se **verifica leyendo de vuelta**.
-- Acceso completo por SPI: configuración, dirección de transmisión y payload de TX/RX.
-- Transmisión y recepción bloqueantes (`send`, `receive`, `listen`), con timeout.
-- Cambio de frecuencia y potencia en ejecución.
-- Paquete instalable con `pip` (estructura `src/`, `pyproject.toml`).
-- La lógica de configuración no depende del hardware: se puede probar en cualquier PC.
-
-## Hardware
-
-| nRF905 | Raspberry Pi 4B (BCM) | Función |
+| Campo | Por defecto | Valores aceptados |
 |---|---|---|
-| VCC | 3V3 (pin 1) | Alimentación, **3.3 V** |
-| GND | GND | Tierra |
-| CSN | GPIO8 / CE0 | Selección de chip SPI |
-| SCK | GPIO11 | Reloj SPI |
-| MOSI | GPIO10 | Datos hacia el módulo |
-| MISO | GPIO9 | Datos desde el módulo |
-| PWR | GPIO17 | `PWR_UP` |
-| CE | GPIO27 | `TRX_CE` |
-| TXEN | GPIO22 | `TX_EN` |
-| DR | GPIO24 | Data Ready |
-| AM | GPIO23 (opcional) | Address Match |
-| CD | GPIO25 (opcional) | Carrier Detect |
-
-Los pines de control se pueden cambiar en el constructor de `NRF905`.
-
-Notas:
-- El módulo funciona a 3.3 V. **No conectar a 5 V.**
-- Para 915 MHz se necesita un módulo de la variante 868/915 MHz.
-- El cristal declarado en `Config.xtal_mhz` debe coincidir con el del módulo (16 MHz por defecto).
-
-## Requisitos
-
-- Raspberry Pi 4 Model B con Raspberry Pi OS y Python 3.8 o superior.
-- SPI habilitado:
-  ```bash
-  sudo raspi-config nonint do_spi 0
-  ls /dev/spidev0.*        # debe listar spidev0.0 y spidev0.1
-  ```
-- Usuario en los grupos `spi` y `gpio` (por defecto en Raspberry Pi OS).
-
-## Instalación
-
-```bash
-sudo apt update
-sudo apt install -y git python3-venv python3-dev build-essential
-
-git clone <URL-del-repositorio> NRF905-rpi
-cd NRF905-rpi
-
-python3 -m venv .venv
-source .venv/bin/activate
-
-python3 -m pip install -e .
-```
-
-Las dependencias (`spidev`, `RPi.GPIO`) se instalan automáticamente. Comprobación:
-
-```bash
-python3 -c "import spidev, RPi.GPIO, nrf905; print(nrf905.__version__)"
-```
-
-## Uso
-
-### Configuración
-
-Todo se define en `Config` al crear el objeto; la dirección de destino se pasa a `send()`.
-
-```python
-from nrf905 import NRF905, Config, PA_P6DBM
-
-cfg = Config(
-    freq_mhz=920.0,                    # frecuencia
-    pa_power=PA_P6DBM,                 # potencia: +6 dBm
-    rx_address=b"\xA1\xB2\xC3\xD4",    # dirección propia (la que escucha este nodo)
-    rx_payload_len=16,
-    tx_payload_len=16,
-)
-
-with NRF905(cfg) as radio:
-    radio.send(b"hola", address=b"\x11\x22\x33\x44")   # dirección del nodo destino
-    print(radio.receive(timeout=2))
-```
-
-Cambios en ejecución:
-
-```python
-radio.set_frequency(915.0)
-radio.set_power(PA_M2DBM)
-
-radio.config.rx_address = b"\x01\x02\x03\x04"
-radio.write_config()                 # reescribe y verifica los registros
-print(radio.read_config())           # configuración real del chip
-```
-
-### Parámetros de `Config`
-
-| Campo | Defecto | Descripción |
-|---|---|---|
-| `freq_mhz` | `915.0` | Frecuencia de portadora (422.4–473.5 MHz y 844.8–947.0 MHz) |
+| `freq_mhz` | `915.0` | 422.4–473.5 o 844.8–947.0 MHz |
 | `pa_power` | `PA_P10DBM` | `PA_M10DBM`, `PA_M2DBM`, `PA_P6DBM`, `PA_P10DBM` |
-| `rx_reduced_power` | `False` | Recepción de consumo reducido |
+| `rx_reduced_power` | `False` | Recepción con menor consumo y menor sensibilidad |
 | `auto_retran` | `False` | Retransmisión automática |
-| `rx_addr_width`, `tx_addr_width` | `4` | Ancho de dirección: 1 o 4 bytes |
-| `rx_payload_len`, `tx_payload_len` | `32` | Longitud del payload: 1–32 bytes (fija) |
-| `rx_address` | `E7E7E7E7` | Dirección propia |
-| `crc` | `16` | CRC: 0, 8 o 16 bits |
-| `xtal_mhz` | `16` | Cristal del módulo: 4, 8, 12, 16 o 20 MHz |
-| `clk_out_mhz` | `None` | Reloj de salida: `None`, 4, 2, 1 o 0.5 MHz |
+| `rx_addr_width`, `tx_addr_width` | `4` | 1 o 4 bytes |
+| `rx_payload_len`, `tx_payload_len` | `32` | 1–32 bytes |
+| `rx_address` | `E7 E7 E7 E7` | Dirección propia, de `rx_addr_width` bytes |
+| `crc` | `16` | 0 (desactivado), 8 o 16 bits |
+| `xtal_mhz` | `16` | 4, 8, 12, 16 o 20 MHz; debe coincidir con el cristal montado |
+| `clk_out_mhz` | `None` | `None` (desactivado), 4, 2, 1 o 0.5 MHz |
 
-### Métodos de `NRF905`
+**Métodos de `NRF905`**
 
 | Grupo | Métodos |
 |---|---|
@@ -139,64 +112,128 @@ print(radio.read_config())           # configuración real del chip
 | Modos | `power_down`, `standby`, `start_rx`, `stop_rx` |
 | Transferencia | `send`, `retransmit`, `receive`, `listen` |
 | Estado | `data_ready`, `address_match`, `carrier_detect` |
-| Ciclo de vida | `close`, uso con `with` |
+| Cierre | `close`, automático con `with` |
 
-## Ejemplos
+</details>
 
-Enlace entre dos nodos (una Raspberry Pi con módulo cada uno):
+### Inicio rápido
+
+En una Raspberry Pi 4 con Raspberry Pi OS y Python 3.8 o posterior:
 
 ```bash
-# Nodo receptor
-python3 examples/rx_demo.py
+sudo raspi-config nonint do_spi 0
+sudo apt update
+sudo apt install -y git python3-venv python3-dev build-essential
 
-# Nodo transmisor
+git clone https://github.com/uaa-electronic-engineers/NRF905-rpi.git
+cd NRF905-rpi
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e .
+
 python3 examples/tx_demo.py
 ```
 
-Para que el enlace funcione:
-- Misma frecuencia, mismo `payload_len`, mismo CRC y mismo cristal en ambos nodos.
-- La dirección de destino del transmisor debe ser igual al `rx_address` del receptor (mismos bytes, mismo orden).
+Si tienes un segundo nodo, ejecuta en él `examples/rx_demo.py` para escuchar los paquetes. Ambos deben usar la misma frecuencia, longitud de payload, CRC y cristal, y la dirección de destino debe ser igual al `rx_address` del receptor.
 
-Salida esperada: el transmisor imprime `TX #n: OK` y el receptor `RX #n: 'hola N'`.
+Las pruebas de configuración y del driver simulado funcionan en cualquier computadora:
 
-## Estructura del proyecto
-
-```
-NRF905-rpi/
-├── pyproject.toml
-├── examples/
-│   ├── tx_demo.py
-│   └── rx_demo.py
-└── src/nrf905/
-    ├── __init__.py      # API pública
-    ├── constants.py     # comandos SPI, potencias, límites y tablas de bits
-    ├── config.py        # Config y cálculo de frecuencia
-    └── driver.py        # clase NRF905 (GPIO + SPI)
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-## Cómo funciona
+### Conexiones
 
-- **Frecuencia:** `f = (422.4 + CH_NO/10) · (1 + HFREQ_PLL)` MHz. Para 915 MHz, `HFREQ_PLL=1` y `CH_NO=351`.
-- **Configuración:** el chip guarda 10 bytes de registros. Con los valores por defecto (915 MHz, 16 MHz, +10 dBm, CRC16) son `5F 0F 44 20 20 E7 E7 E7 E7 DB`.
-- **Modos:** el estado de los pines `PWR`, `CE` y `TXEN` fija el modo (apagado, standby, RX o TX). Todo acceso SPI se hace en standby.
-- **Transmitir:** `send()` carga dirección y payload, activa `TXEN` y `CE`, y espera a que `DR` indique el fin de la transmisión.
-- **Recibir:** `receive()` activa `CE` con `TXEN=0` y espera `DR` (dirección y CRC válidos); luego pasa a standby y lee el payload por SPI.
+> [!WARNING]
+> El nRF905 funciona a 3.3 V; no conectes ningún pin a 5 V. Conecta una antena de 915 MHz o una carga de 50 Ω antes de transmitir y consulta las normas de radio de tu país.
 
-## Limitaciones
+| Señal del nRF905 | Pin de J2 | GPIO (BCM) | Pin de la Pi | Dirección |
+|---|---|---|---|---|
+| VDD | 1 | — | 1 (3V3) | Pi → placa |
+| GND | 13, 14 | — | 6 | — |
+| CSN | 12 | GPIO8 / CE0 | 24 | Pi → nRF905 |
+| SCK | 11 | GPIO11 | 23 | Pi → nRF905 |
+| MOSI | 10 | GPIO10 | 19 | Pi → nRF905 |
+| MISO | 9 | GPIO9 | 21 | nRF905 → Pi |
+| PWR_UP | 4 | GPIO17 | 11 | Pi → nRF905 |
+| TRX_CE | 3 | GPIO27 | 13 | Pi → nRF905 |
+| TX_EN | 2 | GPIO22 | 15 | Pi → nRF905 |
+| DR | 8 | GPIO24 | 18 | nRF905 → Pi |
+| AM (opcional) | 7 | GPIO23 | 16 | nRF905 → Pi |
+| CD (opcional) | 6 | GPIO25 | 22 | nRF905 → Pi |
+| UPCLK | 5 | Sin conectar | — | nRF905 → conector |
 
-- `send()` devuelve `True` cuando el chip termina de transmitir; el nRF905 **no confirma la entrega**.
-- El payload tiene longitud fija (no hay campo de longitud) y se rellena con ceros.
-- Entre dos llamadas a `receive()` el módulo queda en standby y puede perder paquetes.
-- La espera de `DR` es por sondeo (no usa interrupciones).
+## Diseño de la placa
+
+| Capa superior | Capa inferior | Vista 3D |
+|:---:|:---:|:---:|
+| ![Cobre de la capa superior](docs/images/pcb-layout-top.png) | ![Cobre de la capa inferior](docs/images/pcb-layout-bottom.png) | ![Vista 3D de la placa](docs/images/pcb-3d.png) |
+
+[Esquemático (PDF)](hardware/exports/schematic.pdf) · [Layout (PDF)](hardware/exports/pcb-layout.pdf) · [Lista de materiales](hardware/exports/bom.csv) · [Proyecto de KiCad](hardware/README.md)
+
+Partimos del circuito y el layout de referencia de Nordic para 868/915 MHz con salida de un solo extremo (single-ended). Los adaptamos a un conector para la Raspberry Pi, un SMA de borde y los componentes que pudimos conseguir.
+
+| Decisión | Motivo |
+|---|---|
+| Todas las señales en la capa superior y plano de GND en la inferior | Da a las señales de RF y digitales un camino de retorno continuo |
+| Sin plano de cobre superior alrededor de la red de acoplo | Evita capacitancia parásita en los nodos ANT1 y ANT2 |
+| Ramas ANT1 y ANT2 compactas y de longitud casi igual | Mantiene equilibrado el puerto diferencial |
+| 50 vías de GND, seis de ellas bajo el chip | Reduce la inductancia a tierra y disipa calor |
+| Capacitores de carga de 22 pF en el cristal | Presentan unos 12 pF, la carga que especifica el cristal |
+
+## Acoplo de impedancias
+
+El nRF905 necesita una carga diferencial de **225 + j210 Ω**, pero una antena es de 50 Ω y de un solo extremo. Siete componentes adaptan una a la otra. El análisis resuelve la red paso a paso y después la modela con las longitudes de pista de nuestra placa.
+
+![Carga simulada en el puerto de antena al aumentar los parásitos del layout](docs/images/matching-impedance.png)
+
+- Con componentes ideales, el chip ve 95 + j75 Ω, a unos 1.5 dB del óptimo.
+- Al añadir una parte moderada de la inductancia estimada de pistas y vías, la carga queda a menos de 0.5 dB. Al añadirla toda, vuelve a alejarse.
+- Por eso el layout forma parte de la red de acoplo, y conservamos tanto la disposición de Nordic como sus valores.
+
+Estos resultados son simulados. El [análisis completo](docs/impedance-matching.md) (en inglés) incluye cada paso, los supuestos y la pista de salida.
 
 ## Estado
 
-- [x] Escritura y lectura de configuración por SPI
-- [x] Transmisión (TX) en hardware real
-- [ ] Enlace TX–RX validado entre dos nodos (alcance y tasa de error)
+| Función | Estado | Evidencia |
+|---|---|---|
+| Codificación de la configuración | Probada | [`tests/test_config.py`](tests/test_config.py) |
+| Configuración por SPI con verificación | Funciona en hardware | `tx_demo.py` verifica todos los registros antes de transmitir |
+| Transmisión de paquetes | Funciona en hardware | Video de la demo |
+| Recepción de paquetes | Implementada, probada con SPI y GPIO simulados | [`tests/test_driver.py`](tests/test_driver.py) |
+| Enlace entre dos nodos, alcance y potencia de salida | Sin medir | — |
+
+### Limitaciones conocidas
+
+- `send()` confirma que el chip terminó de transmitir, no que otro nodo recibió el paquete. El nRF905 no tiene acuse de recibo.
+- El payload tiene longitud fija y se rellena con ceros.
+- El radio vuelve a standby entre llamadas a `receive()` y puede perder paquetes en ese intervalo.
+- El driver consulta `DR` cada 0.2 ms en lugar de usar interrupciones GPIO.
+- El pin 17 (VDD) no tiene un capacitor de desacoplo propio; el más cercano está a 6 mm.
+
+### Próximos pasos
+
+- Sustituir el sondeo de `DR` por eventos de flanco GPIO
+- Comprobar la red de acoplo con una simulación electromagnética
+- Añadir un capacitor de desacoplo junto al pin 17 en la próxima revisión de la placa
+
+## Repositorio
+
+```text
+├── src/nrf905/            Librería en Python
+├── examples/              Demos de transmisión y recepción
+├── tests/                 Pruebas de configuración y del driver simulado
+├── hardware/              Proyecto de KiCad y exportaciones
+└── docs/                  Notas del protocolo, acoplo de impedancias, reporte
+```
 
 ## Equipo
 
-- Roberto <!-- TODO: agregar apellidos -->
-- Sara Fernandez Muñoz
-- Angel Daniel Hernandez Granados
+- **Driver en Python:** Sara Fernández Muñoz, Ángel Daniel Hernández Granados y Roberto López Rodríguez
+- **Placa:** los tres anteriores, Rafael Odin Jiménez de Luna y Jonathan Anderson Rivera
+
+Proyecto de la materia de Sistemas de Comunicación, Ingeniería en Electrónica, Universidad Autónoma de Aguascalientes.
+
+## Licencia
+
+Publicado bajo la [licencia MIT](LICENSE). Las librerías de componentes de terceros mantienen sus propios términos.
