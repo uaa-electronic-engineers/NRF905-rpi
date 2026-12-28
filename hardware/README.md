@@ -47,9 +47,9 @@ If you assign a 3D model to the crystal, check it first: the copy the team downl
 - **SMA connector:** J3 is an edge-mount Molex 73251-1153. Its signal pad is on the top layer only, and the bottom ground pour continues under it.
 - **Decoupling:** VDD pins 4 and 25 have a 33 pF capacitor less than 2 mm away. Pin 17 depends on capacitors 6 mm away or more; add one next to it in the next revision.
 - **RF output:** the net named `50_Ohm_RFI/O` is not a 50 Ω line. It is short enough for this to have little effect at 915 MHz; see the [calculation](../docs/impedance-matching.md#output-trace-and-sma-pad).
+- **Status LED:** D1 and R3 were not fitted on the prototype. They are not part of the RF circuit.
 
 ## Before Fabrication
 
 - Run ERC, and DRC with schematic parity enabled, and resolve or document every result.
-- Review the [pre-fabrication checklist](../docs/verification-plan.pdf) (in Spanish). It describes an earlier version of the layout.
 - Generate new Gerber and drill files from the current board.
