@@ -1,4 +1,4 @@
-# nrf905
+# nrf905-rf-driver 
 
 Driver en Python para el transceptor RF **nRF905** (433/868/915 MHz) sobre **Raspberry Pi 4 Model B**, usando SPI y GPIO.
 
