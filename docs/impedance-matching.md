@@ -18,18 +18,9 @@ The optimum is easier to picture as parallel parts: 225 + j210 Ω equals 421 Ω 
 
 The topology and values follow Nordic's 868/915 MHz single-ended reference design (Figure 15 and Table 29). The layout follows Nordic's example for the same circuit.
 
-```mermaid
-flowchart LR
-    A1["ANT1"] --- P(("node P"))
-    A2["ANT2"] --- N(("node N"))
-    P ---|"L1 12 nH"| N
-    P ---|"C10 5.6 pF"| G1["GND"]
-    P ---|"L3 12 nH"| V["VDD_PA<br/>RF ground through C3, C4"]
-    N ---|"C9 5.6 pF"| G2["GND"]
-    N ---|"C12 22 pF + L2 10 nH"| O(("output"))
-    O ---|"C13 4.7 pF"| G3["GND"]
-    O --- J["SMA, 50 Ω"]
-```
+![Matching network between ANT1/ANT2 and the 50 Ω load](images/matching-network.png)
+
+Seven parts form the matching network. The eighth part in the drawing, C3 (33 pF), makes `VDD_PA` an RF ground together with C4 (3.3 nF), which is in parallel with C3 and is not drawn.
 
 | Part | Job |
 |---|---|
