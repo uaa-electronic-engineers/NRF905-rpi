@@ -11,7 +11,11 @@ in two ways:
    decoupling keeps its full estimate: scaling it would sweep C3 and C4 through
    a resonance with each other and hide the effect under study.
 
-Requires numpy. Add --plot FILE to draw the figure (requires matplotlib).
+Traces and part inductance (capacitors and their vias) can also be scaled
+separately, to see that neither explains the result alone.
+
+Requires numpy. Add --plot FILE to draw the impedance figure, or --plot-loss FILE
+to draw mismatch loss against the share of parasitics (both require matplotlib).
 """
 import argparse
 import math
@@ -96,16 +100,23 @@ class Circuit:
         return lambda name: v[self.nodes[name]]
 
 
-def load_impedance(freq=915e6, scale=0.0, ideal=False, q=Q_IND, r_load=50.0, **parts):
-    """Return (impedance between ANT1 and ANT2, fraction of power reaching the load)."""
+def load_impedance(freq=915e6, scale=0.0, ideal=False, q=Q_IND, r_load=50.0,
+                   trace_scale=None, part_scale=None, **parts):
+    """Return (impedance between ANT1 and ANT2, fraction of power reaching the load).
+
+    `scale` applies to every parasitic. `trace_scale` (traces and pads) and
+    `part_scale` (capacitor and via inductance) override it for one group.
+    """
     p = {**NOMINAL, **parts}
     if ideal:
-        scale, q = 0.0, math.inf
+        scale, q, trace_scale, part_scale = 0.0, math.inf, None, None
+    t_scale = scale if trace_scale is None else trace_scale
+    p_scale = scale if part_scale is None else part_scale
     c, w = Circuit(freq), 2 * math.pi * freq
     thin, pad = microstrip(0.2), microstrip(0.9)
 
     def cap(value, extra=0.0):
-        return 1 / (1j * w * value) + 1j * w * (ESL + extra) * scale
+        return 1 / (1j * w * value) + 1j * w * (ESL + extra) * p_scale
 
     def decoupling(value):
         return 1 / (1j * w * value) + (0 if ideal else 1j * w * (ESL + L_GND))
@@ -115,8 +126,8 @@ def load_impedance(freq=915e6, scale=0.0, ideal=False, q=Q_IND, r_load=50.0, **p
 
     def trace(a, b, total_mm, pad_mm, k=1.0):
         mid = a + ">" + b
-        c.line(a, mid, (total_mm - pad_mm) * k * scale, thin)
-        c.line(mid, b, pad_mm * k * scale, pad)
+        c.line(a, mid, (total_mm - pad_mm) * k * t_scale, thin)
+        c.line(mid, b, pad_mm * k * t_scale, pad)
 
     # ANT1 branch: C10 to ground, L3 to VDD_PA (RF ground through C3 and C4).
     trace("ANT1", "p1", 2.10, 0.4, COUPLING)
@@ -136,11 +147,11 @@ def load_impedance(freq=915e6, scale=0.0, ideal=False, q=Q_IND, r_load=50.0, **p
     trace("s1", "s2", 1.68, 0.8)
     c.impedance("s2", "s3", ind(p["L2"]))
     # Output: C13 to ground, 0.6 mm trace, SMA signal pad.
-    c.line("s3", "out", 1.55 * scale, microstrip(0.6))
+    c.line("s3", "out", 1.55 * t_scale, microstrip(0.6))
     c.impedance("out", "0", cap(p["C13"], L_GND))
-    c.line("out", "o1", 0.88 * scale, microstrip(0.6))
-    c.line("o1", "o2", 1.82 * scale, coplanar(0.6, 0.2))
-    c.line("o2", "sma", 5.08 * scale, coplanar(2.29, 0.2))
+    c.line("out", "o1", 0.88 * t_scale, microstrip(0.6))
+    c.line("o1", "o2", 1.82 * t_scale, coplanar(0.6, 0.2))
+    c.line("o2", "sma", 5.08 * t_scale, coplanar(2.29, 0.2))
     c.impedance("sma", "0", r_load)
     # L1 joins both branches.
     c.impedance("p1", "n1", ind(p["L1"]))
@@ -215,9 +226,46 @@ def plot(path):
     fig.savefig(path, bbox_inches="tight", facecolor=fig.get_facecolor())
 
 
+def plot_loss(path):
+    """Draw mismatch loss against the share of estimated layout parasitics."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ink, muted, blue, orange = "#0b0b0b", "#52514e", "#2a78d6", "#eb6834"
+    shares = np.linspace(0, 1, 101)
+    loss = [mismatch_db(load_impedance(scale=s)[0]) for s in shares]
+    fig, ax = plt.subplots(figsize=(8, 5), dpi=160, facecolor="#fcfcfb")
+    ax.set_facecolor("#fcfcfb")
+    ax.plot(100 * shares, loss, color=blue, lw=2, clip_on=False)
+    for s, off, ha in ((0, (8, 8), "left"), (0.6, (0, 14), "center"), (1, (-12, -2), "right")):
+        y = mismatch_db(load_impedance(scale=s)[0])
+        ax.plot(100 * s, y, "o", ms=9, color=orange if s == 0.6 else blue,
+                mec="#fcfcfb", mew=2, clip_on=False, zorder=3)
+        ax.annotate(f"{s:.0%}: {y:.1f} dB", (100 * s, y), xytext=off, ha=ha,
+                    textcoords="offset points", color=ink, fontsize=10)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 6)
+    ax.set_xlabel("Share of the estimated layout parasitics (%)", color=muted)
+    ax.set_ylabel("Mismatch loss (dB)", color=muted)
+    ax.set_title("Simulated mismatch loss at ANT1/ANT2, 915 MHz", loc="left", color=ink,
+                 fontsize=13, pad=14)
+    ax.text(0, -0.15, "Loss against Nordic's optimum load, 225 + j210 Ω. Calculated, not "
+            "measured:\nthe share that matches the real board is unknown.",
+            transform=ax.transAxes, color=muted, fontsize=8.5, va="top")
+    ax.grid(axis="y", color="#e6e5e0", lw=0.8)
+    ax.set_axisbelow(True)
+    ax.tick_params(colors=muted, length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color("#c9c8c3")
+    fig.savefig(path, bbox_inches="tight", facecolor=fig.get_facecolor())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--plot", metavar="FILE", help="write the impedance figure to FILE")
+    parser.add_argument("--plot-loss", metavar="FILE", help="write the mismatch loss curve to FILE")
     args = parser.parse_args()
 
     print(f"Target load at ANT1/ANT2: {Z_OPT:.0f} ohm")
@@ -227,6 +275,12 @@ def main():
     for s in (0, 0.25, 0.5, 0.6, 0.7, 0.8, 1.0):
         z, eff = load_impedance(scale=s)
         print(f"{s:>9.0%}   {z:>10.0f}   {mismatch_db(z):5.1f} dB   {-10 * math.log10(eff):6.1f} dB")
+    print("\nMismatch when only one group of parasitics is scaled")
+    print("Share        Traces only   Capacitors and vias only")
+    for s in (0.6, 1.0):
+        t = mismatch_db(load_impedance(trace_scale=s, part_scale=0)[0])
+        c = mismatch_db(load_impedance(trace_scale=0, part_scale=s)[0])
+        print(f"{s:>5.0%}   {t:14.1f} dB   {c:21.1f} dB")
     print("\nMismatch at 50 % parasitics, 5th to 95th percentile:")
     for tol in (0.1, 0.25):
         lo, hi = tolerance(0.5, tol)
@@ -239,6 +293,8 @@ def main():
     print(f"  Return loss, C13 to a 50 ohm load: {output_path_return_loss():.0f} dB")
     if args.plot:
         plot(args.plot)
+    if args.plot_loss:
+        plot_loss(args.plot_loss)
 
 
 if __name__ == "__main__":
