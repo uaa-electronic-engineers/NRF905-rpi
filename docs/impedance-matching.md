@@ -70,6 +70,20 @@ The script adds the parasitics of this board, using trace lengths and widths rea
 | 80 % | 273 − j111 | 1.5 dB |
 | 100 % | 66 − j132 | 5.3 dB |
 
+The same results as mismatch loss, in steps of 1 %:
+
+![Simulated mismatch loss as layout parasitics increase](images/mismatch-loss.png)
+
+The parasitics are traces and pads plus the series inductance of the capacitors and their vias. Neither group explains the result alone:
+
+| Parasitics included | At 60 % | At 100 % |
+|---|---:|---:|
+| Traces and pads only | 1.2 dB | 0.7 dB |
+| Capacitor and via inductance only | 1.0 dB | 0.6 dB |
+| Both | 0.2 dB | 5.3 dB |
+
+The losses do not add up because the network is close to resonance: each group moves the load part of the way, and together they carry it past the optimum.
+
 What this shows:
 
 - **The layout is part of the matching network.** Parasitics between 50 % and 70 % of the estimate bring the load close to Nordic's optimum. More than that moves it away quickly.
@@ -102,8 +116,12 @@ For a longer trace, or a higher frequency, the width would have to be corrected.
 
 ```bash
 python3 -m pip install numpy matplotlib
-python3 docs/calculations/matching_network.py --plot docs/images/matching-impedance.png
+python3 docs/calculations/matching_network.py --plot docs/images/matching-impedance.png --plot-loss docs/images/mismatch-loss.png
 ```
+
+## Credits
+
+Simulation by Ángel Daniel Hernández Granados, Sara Fernández Muñoz and Roberto López Rodríguez, using Claude (Anthropic) as a guide.
 
 ## Sources
 
